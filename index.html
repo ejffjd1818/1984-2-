@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1984 SYSTEM</title>
+    <style>
+        /* ----------------------------------------------------
+           1. BASE SYSTEM RESET & FONTS
+        ---------------------------------------------------- */
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            cursor: crosshair;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #0b0b0b;
+            color: #d1d1d1;
+            font-family: 'JetBrains Mono', 'Malgun Gothic', monospace;
+            overflow: hidden; /* 인트로 및 탭 구조 제어를 위해 기본 오버플로우 제한 */
+        }
+
+        .container-md {
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .text-center { text-align: center; }
+
+        /* ----------------------------------------------------
+           2. FILM GRAIN & SCANLINES (디스토피아 분위기)
+        ---------------------------------------------------- */
+        .grain-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: transparent; pointer-events: none; z-index: 999; opacity: 0.06;
+        }
+        .grain-overlay::before {
+            content: ""; position: absolute; width: 300%; height: 300%; top: -100%; left: -100%;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            animation: grain-animation 8s steps(10) infinite;
+        }
+        @keyframes grain-animation {
+            0%, 100% { transform: translate(0, 0); }
+            10% { transform: translate(-5%, -10%); }
+            30% { transform: translate(-15%, 5%); }
+            50% { transform: translate(10%, 10%); }
+            70% { transform: translate(5%, -15%); }
+            90% { transform: translate(-10%, 5%); }
+        }
+
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+            background-size: 100% 4px; pointer-events: none; z-index: 998;
+        }
+
+        /* ----------------------------------------------------
+           3. INTRO GATE (진입 화면)
+        ---------------------------------------------------- */
+        .intro-fullscreen {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: fixed;
+            top: 0; left: 0;
+            background-color: #0b0b0b;
+            z-index: 1000;
+            transition: transform 0.8s cubic-bezier(0.85, 0, 0.15, 1), opacity 0.6s ease;
+        }
+
+        .eye-wrapper {
+            width: 90%;
+            max-width: 480px;
+            aspect-ratio: 16/10;
+        }
+
+        .telescreen-eye { width: 100%; height: 100%; fill: none; }
+        .eye-lid { stroke: #262626; stroke-width: 1.5; }
+        .eye-iris { fill: #111111; stroke: #ff3333; stroke-width: 2; transition: transform 0.05s ease-out; }
+        .eye-pupil { fill: #ff3333; transition: transform 0.03s ease-out; }
+
+        .click-prompt {
+            margin-top: 30px;
+            font-size: 11px;
+            letter-spacing: 4px;
+            color: #555555;
+            animation: blink 2s infinite steps(1);
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        .intro-fullscreen.disappeared {
+            transform: translateY(-100vh);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* ----------------------------------------------------
+           4. SYSTEM NAVIGATION BAR (메뉴바 고도화)
+        ---------------------------------------------------- */
+        .system-bar {
+            position: fixed; top: 0; left: 0; width: 100%; height: 50px;
+            background-color: #0d0d0d; border-bottom: 1px solid #1a1a1a;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 40px; font-size: 11px; z-index: 90;
+        }
+
+        .bar-left {
+            color: #ff3333; font-weight: bold; letter-spacing: 2px;
+        }
+
+        .system-menu {
+            display: flex;
+            gap: 30px;
+            list-style: none;
+        }
+
+        .menu-item {
+            color: #555555;
+            letter-spacing: 1px;
+            text-decoration: none;
+            transition: color 0.3s;
+            font-weight: 700;
+        }
+
+        .menu-item:hover, .menu-item.active {
+            color: #ff3333;
+            text-shadow: 0 0 8px rgba(255, 51, 51, 0.4);
+        }
+
+        /* ----------------------------------------------------
+           5. MAIN CONTENT STRUCTURE & TABS
+        ---------------------------------------------------- */
+        #main-content {
+            opacity: 0;
+            transition: opacity 1s ease-in;
+            height: 100vh;
+            padding-top: 50px;
+        }
+        #main-content.content-visible { opacity: 1; }
+
+        /* 개별 페이지 관리를 위한 탭 전환 스타일 */
+        .page-view {
+            display: none;
+            width: 100%;
+            height: calc(100vh - 50px);
+            overflow-y: auto;
+            padding: 60px 0;
+        }
+
+        .page-view.active {
+            display: block;
+        }
+
+        .section-meta { font-size: 11px; color: #ff3333; letter-spacing: 2px; margin-bottom: 15px; font-weight: bold; }
+        h3 { font-size: 32px; color: #ffffff; font-weight: 700; margin-bottom: 15px; letter-spacing: -1px; }
+        .description { font-size: 14px; color: #777777; line-height: 1.6; margin-bottom: 40px; }
+
+        /* PAGE 1: OVERVIEW (슬로건 및 현실 대조) */
+        .slogan-wrapper {
+            background-color: #080808;
+            padding: 60px 20px;
+            text-align: center;
+            border: 1px solid #141414;
+            margin-bottom: 60px;
+        }
+        .slogan-text { font-size: 48px; font-weight: 900; line-height: 1.3; color: #ffffff; letter-spacing: 4px; }
+        
+        .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+        .split-box { background-color: #0d0d0d; border: 1px solid #1a1a1a; padding: 30px; }
+        .split-box h4 { font-size: 16px; color: #ffffff; margin-bottom: 12px; }
+        .split-box p { font-size: 13px; color: #666666; line-height: 1.6; }
+        .split-box.highlighted { border-left: 3px solid #ff3333; }
+        .split-box.highlighted h4 { color: #ff3333; }
+        .split-box.highlighted p { color: #888888; }
+
+        /* PAGE 2: MONITORING (일기장 검열 및 증오의 시간) */
+        .diary-box { position: relative; width: 100%; margin-bottom: 60px; }
+        #diary-input {
+            width: 100%; height: 180px; background-color: #0d0d0d; border: 1px solid #222222;
+            padding: 20px; color: #ffffff; font-family: inherit; font-size: 15px; outline: none; resize: none;
+            transition: border-color 0.3s;
+        }
+        #diary-input:focus { border-color: #ff3333; }
+        .censor-alert {
+            position: absolute; bottom: -30px; left: 0; font-size: 11px; color: #ff3333; font-weight: bold; display: none;
+        }
+
+        .video-placeholder {
+            width: 100%; aspect-ratio: 16/9; background-color: #000; margin-bottom: 30px;
+            position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center;
+            border: 1px solid #1a1a1a;
+        }
+        .video-overlay-text { font-size: 24px; font-weight: 900; color: #222; letter-spacing: 5px; z-index: 5; }
+        .btn-hate {
+            background: transparent; border: 1px solid #ff3333; color: #ff3333; padding: 15px 40px;
+            font-family: inherit; font-size: 12px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; transition: all 0.3s;
+        }
+        .btn-hate:hover { background: #ff3333; color: #000; box-shadow: 0 0 15px rgba(255,51,51,0.3); }
+
+        .hate-system-ui { max-width: 400px; margin: 20px auto; font-family: inherit; }
+        .hate-bar-container { width: 100%; height: 6px; background-color: #1a1a1a; border: 1px solid #333; margin-bottom: 10px; position: relative; overflow: hidden; }
+        .hate-bar { width: 0%; height: 100%; background-color: #ff3333; transition: width 0.1s ease-out; }
+        .hate-counter { font-size: 11px; color: #555; letter-spacing: 2px; font-weight: bold; }
+        .glitch-flash-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(255, 51, 51, 0); pointer-events: none; z-index: 4; }
+        
+        .flash-active { animation: hate-flash-anim 0.15s ease-out; }
+        @keyframes hate-flash-anim {
+            0% { background-color: rgba(255, 51, 51, 0.6); transform: scale(1.02); }
+            50% { background-color: rgba(255, 51, 51, 0.2); transform: scale(0.99); }
+            100% { background-color: rgba(255, 51, 51, 0); transform: scale(1); }
+        }
+        .telescreen-locked { border-color: #ff3333 !important; box-shadow: 0 0 25px rgba(255, 51, 51, 0.2); }
+
+        /* PAGE 3: DICTIONARY (신어 사전 및 피날레) */
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; margin-bottom: 60px; }
+        .newspeak-card { height: 180px; perspective: 1000px; position: relative; background-color: transparent; border: none; padding: 0; }
+        .newspeak-card .card-inner { position: relative; width: 100%; height: 100%; text-align: center; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-style: preserve-3d; border: 1px solid #222222; background-color: #0e0e0e; }
+        .newspeak-card .card-front, .newspeak-card .card-back { position: absolute; width: 100%; height: 100%; top: 0; left: 0; padding: 25px; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; box-sizing: border-box; }
+        .newspeak-card .card-front { font-size: 16px; color: #ffffff; font-weight: bold; z-index: 2; }
+        .newspeak-card .card-back { font-size: 13px; color: #ff3333; line-height: 1.5; transform: rotateY(180deg); background-color: #0b0b0b; }
+        .newspeak-card.flipped .card-inner { transform: rotateY(180deg); border-color: #ff3333; }
+
+        /* CLOSING AREA */
+        .final-warning { color: #ff3333; font-size: 11px; letter-spacing: 3px; font-weight: bold; margin-bottom: 20px; text-transform: uppercase; }
+        .book-title { font-size: 42px; color: #fff; font-weight: 900; margin-bottom: 10px; }
+        .final-message { font-size: 14px; color: #777777; margin-bottom: 40px; }
+        .btn-buy { display: inline-block; text-decoration: none; background: #ff3333; color: #000; padding: 18px 50px; font-size: 13px; font-weight: 900; letter-spacing: 1px; transition: background 0.3s; }
+        .btn-buy:hover { background: #cc2424; }
+        
+        .main-footer { margin-top: 80px; font-size: 9px; color: #333333; letter-spacing: 2px; }
+
+        @media (max-width: 768px) {
+            .split-grid { grid-template-columns: 1fr; }
+            .slogan-text { font-size: 32px; }
+            .system-bar { padding: 0 20px; }
+            .system-menu { gap: 15px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="grain-overlay"></div>
+    <div class="scanlines"></div>
+
+    <div id="intro-gate" class="intro-fullscreen">
+        <div class="eye-wrapper">
+            <svg class="telescreen-eye" viewBox="0 0 400 250">
+                <path class="eye-lid" d="M 50 125 Q 200 30 350 125 Q 200 220 50 125 Z" />
+                <g id="iris-group">
+                    <circle class="eye-iris" cx="200" cy="125" r="45" />
+                    <circle class="eye-pupil" cx="200" cy="125" r="18" />
+                </g>
+            </svg>
+        </div>
+        <div class="click-prompt">CLICK TO VERIFY SYSTEM</div>
+    </div>
+
+    <main id="main-content">
+        
+        <header class="system-bar">
+            <div class="bar-left">MINILUV.SYS.1984</div>
+            <nav>
+                <ul class="system-menu">
+                    <li><a href="#" class="menu-item active" data-target="page-overview">OVERVIEW</a></li>
+                    <li><a href="#" class="menu-item" data-target="page-monitoring">MONITORING</a></li>
+                    <li><a href="#" class="menu-item" data-target="page-dictionary">SYSTEM DICTIONARY</a></li>
+                </ul>
+            </nav>
+        </header>
+
+        <div id="page-overview" class="page-view active">
+            <div class="container-md">
+                <div class="section-meta">SECTION 01. CORE ORACLE</div>
+                <div class="slogan-wrapper">
+                    <h2 class="slogan-text">전쟁은 평화<br>자유는 예속<br>무지는 힘</h2>
+                </div>
+
+                <div class="section-meta">SECTION 02. MODERN PANOPTICON</div>
+                <h3>1984와 오늘날의 현실</h3>
+                <p class="description">과거 조지 오웰이 경고했던 빅 브라더의 감시 사회는 오늘날 다른 형태로 우리를 프로파일링하고 있습니다.</p>
+                <div class="split-grid">
+                    <div class="split-box">
+                        <h4>오세아니아의 텔레스크린</h4>
+                        <p>거실마다 설치되어 사생활을 감시하고 국가 프로파간다를 일방적으로 송출하며 당의 통제를 따르게 하는 물리적 감시 장치.</p>
+                    </div>
+                    <div class="split-box highlighted">
+                        <h4>현대의 알고리즘 권력 & CCTV</h4>
+                        <p>당신이 인지하지 못하는 사이에 스마트폰 렌즈, 쿠키 트래킹, 알고리즘 피드가 당신의 감정과 취향을 정교하게 분석하고 통제합니다.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-monitoring" class="page-view">
+            <div class="container-md">
+                <div class="section-meta">SECTION 03. THE DIARY OF WINSTON</div>
+                <h3>비밀 일기장</h3>
+                <p class="description">빅 브라더의 눈을 피해 당신의 주체성을 기록하십시오. 단, 감시망은 실시간으로 당신의 언어를 검열합니다.</p>
+                <div class="diary-box">
+                    <textarea id="diary-input" placeholder="감시를 피해 여기에 타이핑을 시작하십시오..."></textarea>
+                    <div id="censor-overlay" class="censor-alert">SYSTEM CRITICAL: 사상죄(Thinkcrime) 감지 - 실시간 텍스트 검열 중</div>
+                </div>
+
+                <div style="margin-top: 80px;" class="section-meta">SECTION 04. TWO MINUTES HATE</div>
+                <h3>증오의 시간</h3>
+                <p class="description">화면을 광적으로 연타하여 배신자 골드스타인을 향한 주체할 수 없는 분노를 표출하십시오.</p>
+                
+                <div id="telescreen-hate" class="video-placeholder">
+                    <div class="glitch-static"></div>
+                    <div id="glitch-flash" class="glitch-flash-layer"></div>
+                    <div id="hate-target-text" class="video-overlay-text">BIG BROTHER IS WATCHING YOU</div>
+                </div>
+
+                <div class="hate-system-ui">
+                    <div class="hate-bar-container">
+                        <div id="hate-progress" class="hate-bar"></div>
+                    </div>
+                    <div class="hate-counter">HATE COUNT: <span id="hate-val">0</span> / 10</div>
+                </div>
+
+                <div class="text-center">
+                    <button id="btn-hate-trigger" class="btn-hate">화면 타격하기</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-dictionary" class="page-view">
+            <div class="container-md">
+                <div class="section-meta">SECTION 05. NEWSPEAK DICTIONARY</div>
+                <h3>신어 사전</h3>
+                <p class="description">체제가 인간의 주체성과 감정을 통제하기 위해 언어의 역사를 어떻게 파멸시키는지 확인하십시오. (카드를 클릭하면 해석이 노출됩니다.)</p>
+                
+                <div class="card-grid">
+                    <div class="newspeak-card" onclick="this.classList.toggle('flipped')">
+                        <div class="card-inner">
+                            <div class="card-front">사상죄</div>
+                            <div class="card-back">당의 이념에 반하는 생각만 품어도 성립되는 최고 존엄 모독죄.</div>
+                        </div>
+                    </div>
+                    
+                    <div class="newspeak-card" onclick="this.classList.toggle('flipped')">
+                        <div class="card-inner">
+                            <div class="card-front">이중사고</div>
+                            <div class="card-back">모순되는 두 가지 신념을 동시에 받아들이고 두 가지 모두 진실이라고 믿는 통제 메커니즘.</div>
+                        </div>
+                    </div>
+                    
+                    <div class="newspeak-card" onclick="this.classList.toggle('flipped')">
+                        <div class="card-inner">
+                            <div class="card-front">증오의 시간</div>
+                            <div class="card-back">당의 체제 전복자들을 향해 광적인 분노를 쏟아내게 함으로써 대중의 공격성을 통제하는 시간.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <hr style="border: 0; border-top: 1px solid #141414; margin: 80px 0;">
+
+                <div class="text-center">
+                    <div class="final-warning">모든 것을 의심하라. 이미 빅 브라더는 당신 곁에 와 있을지 모른다.</div>
+                    <h2 class="book-title">조지 오웰《1984》</h2>
+                    <p class="final-message">당신이 당연하게 누리는 자유와 주체성은 지금 안전합니까?</p>
+                    <a href="https://product.kyobobook.co.kr/detail/S000000620214" class="btn-buy" target="_blank">BUY BOOK</a>
+                    
+                    <footer class="main-footer">
+                        © MEDIA DESIGN 1 || HEEJIN PARK
+                    </footer>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const introGate = document.getElementById('intro-gate');
+            const mainContent = document.getElementById('main-content');
+            const irisGroup = document.getElementById('iris-group');
+            const diaryInput = document.getElementById('diary-input');
+            const censorOverlay = document.getElementById('censor-overlay');
+
+            // [1] 게이트 스크린 클릭 이벤트 (진입 후 첫 번째 탭 활성화)
+            if (introGate && mainContent) {
+                introGate.addEventListener('click', () => {
+                    introGate.classList.add('disappeared');
+                    mainContent.style.opacity = '1';
+                    mainContent.classList.add('content-visible');
+                });
+            }
+
+            // [2] 탭 메뉴 전환 메커니즘 (추가 모듈)
+            const menuItems = document.querySelectorAll('.menu-item');
+            const pageViews = document.querySelectorAll('.page-view');
+
+            menuItems.forEach(item => {
+                item.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    
+                    // 메뉴 액티브 상태 전환
+                    menuItems.forEach(menu => menu.classList.remove('active'));
+                    item.classList.add('active');
+
+                    // 타겟 페이지 컴포넌트 전환
+                    const targetId = item.getAttribute('data-target');
+                    pageViews.forEach(page => {
+                        if (page.id === targetId) {
+                            page.classList.add('active');
+                            page.scrollTop = 0; // 페이지 전환 시 스크롤 상단 리셋
+                        } else {
+                            page.removeclassList;
+                            page.classList.remove('active');
+                        }
+                    });
+                });
+            });
+
+            // [3] 텔레스크린 눈동자 정밀 타원 트래킹
+            window.addEventListener('mousemove', (e) => {
+                if (!irisGroup) return;
+
+                const centerX = window.innerWidth / 2;
+                const centerY = window.innerHeight / 2;
+
+                const deltaX = e.clientX - centerX;
+                const deltaY = e.clientY - centerY;
+                const angle = Math.atan2(deltaY, deltaX);
+
+                const maxDistanceX = 35; 
+                const maxDistanceY = 14; 
+                
+                const screenHypot = Math.hypot(centerX, centerY);
+                const currentDistance = Math.hypot(deltaX, deltaY);
+                const ratio = Math.min((currentDistance / screenHypot) * 2, 1);
+
+                const moveX = Math.cos(angle) * maxDistanceX * ratio;
+                const moveY = Math.sin(angle) * maxDistanceY * ratio;
+
+                irisGroup.style.transform = `translate(${moveX}px, ${moveY}px)`;
+            });
+
+            // [4] 일기장 검열 시뮬레이션
+            if (diaryInput && censorOverlay) {
+                diaryInput.addEventListener('input', () => {
+                    if (diaryInput.value.length > 5) {
+                        censorOverlay.style.display = 'block';
+                    } else {
+                        censorOverlay.style.display = 'none';
+                    }
+                });
+            }
+
+            // [5] 증오의 시간 연타 인터랙션
+            const btnHate = document.getElementById('btn-hate-trigger');
+            const telescreenHate = document.getElementById('telescreen-hate');
+            const glitchFlash = document.getElementById('glitch-flash');
+            const hateProgress = document.getElementById('hate-progress');
+            const hateVal = document.getElementById('hate-val');
+            const hateTargetText = document.getElementById('hate-target-text');
+
+            let count = 0;
+            const maxHate = 10;
+
+            if (btnHate && telescreenHate && glitchFlash) {
+                btnHate.addEventListener('click', () => {
+                    if (count >= maxHate) return;
+
+                    count++;
+                    hateVal.innerText = count;
+                    hateProgress.style.width = `${(count / maxHate) * 100}%`;
+
+                    glitchFlash.classList.remove('flash-active');
+                    void glitchFlash.offsetWidth; 
+                    glitchFlash.classList.add('flash-active');
+
+                    if (count === 3) hateTargetText.innerText = "WAR IS PEACE";
+                    if (count === 6) hateTargetText.innerText = "FREEDOM IS SLAVERY";
+
+                    if (count === maxHate) {
+                        telescreenHate.classList.add('telescreen-locked');
+                        telescreenHate.style.backgroundColor = '#ff3333';
+                        hateTargetText.innerText = "당에 대한 복종 완료";
+                        hateTargetText.style.color = "#000000";
+                        
+                        btnHate.innerText = "시스템에 동화되었습니다.";
+                        btnHate.style.borderColor = "#555";
+                        btnHate.style.color = "#555";
+                        btnHate.disabled = true;
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
